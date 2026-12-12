@@ -348,6 +348,12 @@ class DashOverviewViewModel(
                 }
             ),
             ScreenAction(
+                label = rh.gs(CommonR.string.omnipod_common_pod_management_button_discard_pod),
+                icon = Icons.Filled.Delete,
+                visible = podStateManager.bluetoothAddress != null || podStateManager.uniqueId != null || podStateManager.ltk != null,
+                onClick = { onDiscardPodClicked() }
+            ),
+            ScreenAction(
                 label = rh.gs(CommonR.string.omnipod_common_overview_button_silence_alerts),
                 icon = Icons.Filled.NotificationsOff,
                 enabled = queueEmpty,
@@ -406,12 +412,6 @@ class DashOverviewViewModel(
                 label = rh.gs(CommonR.string.omnipod_common_pod_management_button_pod_history),
                 icon = Icons.Filled.History,
                 onClick = { _events.tryEmit(OmnipodOverviewEvent.ShowHistory) }
-            ),
-            ScreenAction(
-                label = rh.gs(CommonR.string.omnipod_common_pod_management_button_discard_pod),
-                icon = Icons.Filled.Delete,
-                visible = podStateManager.uniqueId != null && podStateManager.activationProgress.isBefore(ActivationProgress.SET_UNIQUE_ID),
-                onClick = { onDiscardPodClicked() }
             )
         )
     }
