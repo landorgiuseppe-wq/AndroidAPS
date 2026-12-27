@@ -53,6 +53,13 @@ import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
+// ============================================================
+// >>> INIZIO MODIFICA (MealPlanner) - import TextButton
+// ============================================================
+import androidx.compose.material3.TextButton
+// ============================================================
+// <<< FINE MODIFICA (MealPlanner)
+// ============================================================
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TooltipAnchorPosition
 import androidx.compose.material3.TooltipBox
@@ -124,6 +131,13 @@ import app.aaps.ui.UiStrings
 import app.aaps.ui.compose.components.RecordOnlyBanner
 import app.aaps.ui.compose.components.SmbBeingDeliveredBanner
 import kotlinx.coroutines.launch
+// ============================================================
+// >>> INIZIO MODIFICA (MealPlanner) - import roundToInt
+// ============================================================
+import kotlin.math.roundToInt
+// ============================================================
+// <<< FINE MODIFICA (MealPlanner)
+// ============================================================
 
 @Composable
 fun WizardDialogScreen(
@@ -756,6 +770,35 @@ internal fun WizardDialogContent(
                             }
                         }
                     }
+
+                    // ============================================================
+                    // >>> INIZIO MODIFICA: Calcolatore Pasto (FPU / eCarbs / ore)
+                    // ============================================================
+                    var showMealPlanner by rememberSaveable { mutableStateOf(false) }
+
+                    TextButton(onClick = { showMealPlanner = !showMealPlanner }) {
+                        Text(
+                            if (showMealPlanner) "Nascondi calcolatore pasto"
+                            else "Apri calcolatore pasto (FPU / eCarbs)"
+                        )
+                    }
+
+                    AnimatedVisibility(visible = showMealPlanner) {
+                        MealPlannerSingleFileComponent(
+                            decimalFormatter = decimalFormatter,
+                            onApplyToWizard = { totalCarbs, _ ->
+                                // NOTA: con questa sola modifica vengono applicati solo i CHO totali.
+                                // FPU, eCarbs e durata in ore sono comunque visibili nel modulo.
+                                // Per passare anche eCarbs e ore al wizard servono WizardDialogUiState.kt
+                                // e WizardDialogViewModel.kt.
+                                onCarbsChange(totalCarbs.roundToInt().toDouble())
+                                showMealPlanner = false
+                            }
+                        )
+                    }
+                    // ============================================================
+                    // <<< FINE MODIFICA: Calcolatore Pasto (FPU / eCarbs / ore)
+                    // ============================================================
 
                     // Direct Correction: collapsed, so there is no second open field under the carbs
                     // one. They looked alike, and grams typed into this one were bolused as units
