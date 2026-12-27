@@ -14,17 +14,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import app.aaps.core.interfaces.utils.DecimalFormatter
 
 /**
  * Modello Dati Singolo Alimento del Pasto
  */
 data class FoodItemData(
-    val id: Long = System.currentTimeMillis() + (0..1000).random(),
+    val id: Long = 0L,
     val name: String,
     val carbsPer100g: Double,
     val proteinPer100g: Double,
     val fatPer100g: Double,
-    val weightGrams: Double
+    val weightGrams: Double,
 ) {
     val totalCarbs: Double get() = (carbsPer100g * weightGrams) / 100.0
     val totalProtein: Double get() = (proteinPer100g * weightGrams) / 100.0
@@ -33,6 +34,18 @@ data class FoodItemData(
     // Formula FPU (Fat-Protein Unit): 1 FPU = 100 kcal da grassi/proteine = 10g eCarbs equivalenti
     val fpu: Double get() = ((totalFat * 9.0) + (totalProtein * 4.0)) / 100.0
     val eCarbs: Double get() = fpu * 10.0
+    val eCarbsDurationHours: Int get() = fpuDurationHours(fpu)
+}
+
+/**
+ * Durata stimata degli eCarbs in ore secondo il metodo di Varsavia basato sulle FPU.
+ */
+private fun fpuDurationHours(fpu: Double): Int = when {
+    fpu < 1.0 -> 0
+    fpu < 2.0 -> 3
+    fpu < 3.0 -> 4
+    fpu < 4.0 -> 5
+    else      -> 8
 }
 
 /**
@@ -40,8 +53,11 @@ data class FoodItemData(
  */
 @Composable
 fun MealPlannerSingleFileComponent(
-    onApplyToWizard: (totalCarbs: Double, totalECarbs: Double) -> Unit = { _, _ -> }
+    decimalFormatter: DecimalFormatter,
+    modifier: Modifier = Modifier,
+    onApplyToWizard: (totalCarbs: Double, totalECarbs: Double) -> Unit = { _, _ -> },
 ) {
+    var nextId by remember { mutableLongStateOf(1L) }
     var searchQuery by remember { mutableStateOf("") }
     var foodNameInput by remember { mutableStateOf("") }
     var carbsInput by remember { mutableStateOf("") }
@@ -66,9 +82,11 @@ fun MealPlannerSingleFileComponent(
     val totalFat = foodList.sumOf { it.totalFat }
     val totalFpu = foodList.sumOf { it.fpu }
     val totalECarbs = foodList.sumOf { it.eCarbs }
+    val totalECarbsDurationHours = fpuDurationHours(totalFpu)
+    val eCarbsPerHour = if (totalECarbsDurationHours > 0) totalECarbs / totalECarbsDurationHours else 0.0
 
     Card(
-        modifier = Modifier.fillMaxWidth().padding(8.dp),
+        modifier = modifier.fillMaxWidth().padding(8.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
         elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
     ) {
@@ -145,7 +163,7 @@ fun MealPlannerSingleFileComponent(
                     onValueChange = { carbsInput = it },
                     label = { Text("CHO/100g") },
                     modifier = Modifier.weight(1f),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     singleLine = true
                 )
                 OutlinedTextField(
@@ -153,7 +171,7 @@ fun MealPlannerSingleFileComponent(
                     onValueChange = { proteinInput = it },
                     label = { Text("PROT/100g") },
                     modifier = Modifier.weight(1f),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     singleLine = true
                 )
                 OutlinedTextField(
@@ -161,7 +179,7 @@ fun MealPlannerSingleFileComponent(
                     onValueChange = { fatInput = it },
                     label = { Text("FAT/100g") },
                     modifier = Modifier.weight(1f),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     singleLine = true
                 )
                 OutlinedTextField(
@@ -169,7 +187,7 @@ fun MealPlannerSingleFileComponent(
                     onValueChange = { weightInput = it },
                     label = { Text("Grammi") },
                     modifier = Modifier.weight(1f),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     singleLine = true
                 )
             }
@@ -179,13 +197,14 @@ fun MealPlannerSingleFileComponent(
             // 3. Pulsante Aggiunta all'Elenco Pasto
             Button(
                 onClick = {
-                    val carbs = carbsInput.toDoubleOrNull() ?: 0.0
-                    val prot = proteinInput.toDoubleOrNull() ?: 0.0
-                    val fat = fatInput.toDoubleOrNull() ?: 0.0
-                    val grams = weightInput.toDoubleOrNull() ?: 100.0
-                    if (foodNameInput.isNotBlank() && grams > 0) {
+                    val carbs = carbsInput.parseDecimal() ?: 0.0
+                    val prot = proteinInput.parseDecimal() ?: 0.0
+                    val fat = fatInput.parseDecimal() ?: 0.0
+                    val grams = weightInput.parseDecimal() ?: 100.0
+                    if (foodNameInput.isNotBlank() && (grams > 0)) {
                         foodList.add(
                             FoodItemData(
+                                id = nextId++,
                                 name = foodNameInput,
                                 carbsPer100g = carbs,
                                 proteinPer100g = prot,
@@ -218,33 +237,48 @@ fun MealPlannerSingleFileComponent(
                 )
                 Spacer(modifier = Modifier.height(4.dp))
 
-                foodList.forEachIndexed { index, item ->
-                    Card(
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
+                foodList.forEach { item ->
+                    key(item.id) {
+                        Card(
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
                         ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = "${item.name} (${item.weightGrams.toInt()}g)",
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                                Text(
-                                    text = "CHO: ${"%.1f".format(item.totalCarbs)}g | PROT: ${"%.1f".format(item.totalProtein)}g | FAT: ${"%.1f".format(item.totalFat)}g | eCarbs: ${"%.1f".format(item.eCarbs)}g",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                            IconButton(onClick = { foodList.removeAt(index) }) {
-                                Icon(
-                                    imageVector = Icons.Default.Delete,
-                                    contentDescription = "Elimina",
-                                    tint = MaterialTheme.colorScheme.error
-                                )
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "${item.name} (${item.weightGrams.toInt()}g)",
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                    Text(
+                                        text = "CHO: ${decimalFormatter.to1Decimal(item.totalCarbs)}g | " +
+                                            "PROT: ${decimalFormatter.to1Decimal(item.totalProtein)}g | " +
+                                            "FAT: ${decimalFormatter.to1Decimal(item.totalFat)}g",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Text(
+                                        text = if (item.eCarbsDurationHours > 0) {
+                                            "FPU: ${decimalFormatter.to2Decimal(item.fpu)} | " +
+                                                "eCarbs: ${decimalFormatter.to1Decimal(item.eCarbs)}g in ${item.eCarbsDurationHours}h"
+                                        } else {
+                                            "FPU: ${decimalFormatter.to2Decimal(item.fpu)} | " +
+                                                "eCarbs: ${decimalFormatter.to1Decimal(item.eCarbs)}g (0h)"
+                                        },
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                }
+                                IconButton(onClick = { foodList.remove(item) }) {
+                                    Icon(
+                                        imageVector = Icons.Default.Delete,
+                                        contentDescription = "Elimina",
+                                        tint = MaterialTheme.colorScheme.error
+                                    )
+                                }
                             }
                         }
                     }
@@ -260,16 +294,26 @@ fun MealPlannerSingleFileComponent(
             ) {
                 Column(modifier = Modifier.padding(10.dp)) {
                     Text(text = "📊 Totale Pasto Calcolato:", fontWeight = FontWeight.Bold)
-                    Text(text = "• Carboidrati Totali: ${"%.1f".format(totalCarbs)} g")
-                    Text(text = "• Proteine: ${"%.1f".format(totalProtein)} g | Grassi: ${"%.1f".format(totalFat)} g")
+                    Text(text = "• Carboidrati Totali: ${decimalFormatter.to1Decimal(totalCarbs)} g")
+                    Text(text = "• Proteine: ${decimalFormatter.to1Decimal(totalProtein)} g | Grassi: ${decimalFormatter.to1Decimal(totalFat)} g")
                     Text(
-                        text = "• Unità FPU (Grassi/Proteine): ${"%.2f".format(totalFpu)} FPU",
+                        text = "• Unità FPU (Grassi/Proteine): ${decimalFormatter.to2Decimal(totalFpu)} FPU",
                         style = MaterialTheme.typography.bodySmall
                     )
                     Text(
-                        text = "• eCarbs (Carboidrati Estesi): ${"%.1f".format(totalECarbs)} g",
+                        text = "• eCarbs (Carboidrati Estesi): ${decimalFormatter.to1Decimal(totalECarbs)} g",
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.primary
+                    )
+                    Text(
+                        text = if (totalECarbsDurationHours > 0) {
+                            "• Durata eCarbs: $totalECarbsDurationHours h (~${decimalFormatter.to1Decimal(eCarbsPerHour)} g/h)"
+                        } else {
+                            "• Durata eCarbs: 0 h (< 1 FPU)"
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer
                     )
                 }
             }
@@ -283,8 +327,15 @@ fun MealPlannerSingleFileComponent(
                 modifier = Modifier.fillMaxWidth(),
                 colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.tertiary)
             ) {
-                Text("✅ Compila Calcolatore Bolo (${"%.1f".format(totalCarbs)}g CHO + ${"%.1f".format(totalECarbs)}g eCarbs)")
+                val eCarbsLabel = if (totalECarbsDurationHours > 0) {
+                    "${decimalFormatter.to1Decimal(totalECarbs)}g eCarbs / ${totalECarbsDurationHours}h"
+                } else {
+                    "${decimalFormatter.to1Decimal(totalECarbs)}g eCarbs"
+                }
+                Text("✅ Compila Calcolatore Bolo (${decimalFormatter.to1Decimal(totalCarbs)}g CHO + $eCarbsLabel)")
             }
         }
     }
 }
+
+private fun String.parseDecimal(): Double? = replace(',', '.').trim().toDoubleOrNull()
