@@ -673,14 +673,6 @@ internal fun WizardDialogContent(
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    // Inserisci il componente nella UI del Wizard
-MealPlannerSingleFileComponent(
-    onApplyToWizard = { totalCarbs, totalECarbs ->
-        // Compila automaticamente i carboidrati e gli eCarbs calcolati nel ViewModel di AAPS
-        wizardViewModel.onCarbsChanged(totalCarbs.toString())
-        wizardViewModel.onECarbsChanged(totalECarbs.toString())
-    }
-)
                     // Carbs Input
                     Column(modifier = itemModifier) {
                         NumberInputRow(
